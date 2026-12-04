@@ -47,6 +47,21 @@
       "height": 1441,
       "createdAt": "2026-12-04T15:18:29.742Z",
       "sha": "14c831947c4b2ef274b1cd98eb2e928111da290d"
+    },
+    {
+      "id": "p_1796397570326_dm8l",
+      "name": "IMG_9631.jpg",
+      "path": "photos/預設相簿/1796397570326_IMG_9631.jpg",
+      "album": "預設相簿",
+      "tags": [
+        "插花"
+      ],
+      "size": 573109,
+      "originalSize": 503150,
+      "width": 1920,
+      "height": 1440,
+      "createdAt": "2026-12-04T15:19:33.334Z",
+      "sha": "8c1eb251aa83e0fc76d52cb11048b8e2976642e6"
     }
   ]
 }
