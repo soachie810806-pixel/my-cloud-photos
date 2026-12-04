@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>雲端相簿｜GitHub 私人相片儲存空間</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- Passcode Lock Overlay -->
+  <div id="lockScreen" class="hidden fixed inset-0 z-50 bg-slate-50/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-sm p-6 text-center">
+      <div class="w-12 h-12 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center text-slate-700">
+        <i data-lucide="lock" class="w-6 h-6"></i>
+      </div>
+      <h2 class="text-lg font-semibold text-slate-900 mb-1">相簿已鎖定</h2>
+      <p class="text-sm text-slate-500 mb-5">請輸入您的安全密碼以解鎖瀏覽</p>
+      <form id="unlockForm" class="space-y-3">
+        <input id="unlockInput" type="password" inputmode="numeric" autocomplete="off" placeholder="輸入密碼"
+          class="w-full px-4 py-3 text-center text-lg tracking-widest rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+        <p id="unlockError" class="hidden text-xs text-rose-600"></p>
+        <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm transition">
+          解鎖相簿
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="cloud" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-semibold text-slate-900 truncate">雲端相簿</h1>
+          <p id="repoStatusBadge" class="text-xs text-slate-500 truncate">尚未連線儲存庫</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnUploadOpen" type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition min-h-[40px]">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>上傳相片</span>
+        </button>
+        <button id="btnToggleSelect" type="button" title="批量選取"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition min-h-[40px]">
+          <i data-lucide="check-square" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">多選</span>
+        </button>
+        <button id="btnLockNow" type="button" title="鎖定畫面"
+          class="hidden inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
+          <i data-lucide="lock" class="w-4 h-4"></i>
+        </button>
+        <button id="btnSettingsOpen" type="button" title="雲端與隱私設定"
+          class="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-5">
+
+    <!-- Unconfigured Setup Banner -->
+    <section id="setupCard" class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 max-w-xl mx-auto mt-6">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <i data-lucide="key-round" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">連線您的 GitHub 私人儲存庫</h2>
+          <p class="text-xs text-slate-500">資料直接儲存於您的私人 Repo，Token 僅保存在此裝置瀏覽器中</p>
+        </div>
+      </div>
+
+      <form id="quickSetupForm" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">GitHub 帳號 (Owner)</label>
+            <input id="setupOwner" type="text" required placeholder="例如：your-username"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">儲存庫名稱 (Repo)</label>
+            <input id="setupRepo" type="text" required placeholder="例如：my-cloud-photos"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-700 mb-1">GitHub Personal Access Token (需勾選 repo 權限)</label>
+            <input id="setupToken" type="password" required placeholder="ghp_xxxxxxxxxxxx 或 github_pat_..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">分支 (Branch)</label>
+            <input id="setupBranch" type="text" value="main" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <p class="text-xs text-slate-500">建議使用私人儲存庫 (Private Repo) 確保相片隱私</p>
+          <button type="submit" id="btnQuickConnect"
+            class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+            連線並同步相簿
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Gallery Workspace (Shown after config) -->
+    <div id="galleryWorkspace" class="hidden space-y-5">
+
+      <!-- Search, Stats & Controls -->
+      <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div class="relative flex-1 max-w-md">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="searchInput" type="search" placeholder="搜尋相片名稱、相簿或標籤..."
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-500">
+          <span id="photoStatsText">0 張相片</span>
+          <span>•</span>
+          <button id="btnRefreshCloud" type="button" class="inline-flex items-center gap-1 text-slate-700 hover:text-blue-600 font-medium">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>重新整理</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Albums Bar -->
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div id="albumTabs" class="flex items-center gap-2 shrink-0"></div>
+        <button id="btnNewAlbum" type="button"
+          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-dashed border-slate-300 text-xs font-medium text-slate-600 hover:border-slate-400 hover:text-slate-900 shrink-0 whitespace-nowrap transition">
+          <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+          <span>新增相簿</span>
+        </button>
+      </div>
+
+      <!-- Tags Filter Bar -->
+      <div id="tagFilterWrap" class="hidden flex items-center gap-1.5 flex-wrap">
+        <span class="text-xs text-slate-400 mr-1">標籤：</span>
+        <div id="tagChips" class="flex items-center gap-1.5 flex-wrap"></div>
+      </div>
+
+      <!-- Batch Action Bar -->
+      <div id="batchBar" class="hidden sticky top-[72px] z-20 bg-slate-900 text-white rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-md">
+        <div class="flex items-center gap-3 text-sm">
+          <span id="selectedCountText" class="font-medium">已選取 0 張</span>
+          <button id="btnSelectAll" type="button" class="text-xs text-slate-300 hover:text-white underline underline-offset-2">全選目前顯示</button>
+          <button id="btnClearSelection" type="button" class="text-xs text-slate-300 hover:text-white underline underline-offset-2">取消選取</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnBatchZip" type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium transition">
+            <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+            <span>一鍵打包下載 (ZIP)</span>
+          </button>
+          <button id="btnBatchDelete" type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-medium transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>刪除</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading State -->
+      <div id="loadingState" class="hidden py-16 text-center">
+        <div class="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin mx-auto mb-3"></div>
+        <p class="text-sm text-slate-500">正在從 GitHub 讀取相簿索引...</p>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden bg-white rounded-2xl border border-slate-200 py-16 px-4 text-center">
+        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="image" class="w-6 h-6"></i>
+        </div>
+        <p class="text-sm font-medium text-slate-800 mb-1">目前沒有相片</p>
+        <p class="text-xs text-slate-500 mb-4">點擊右上角「上傳相片」即可自動壓縮並備份至雲端</p>
+        <button id="btnEmptyUpload" type="button" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition">
+          立即上傳相片
+        </button>
+      </div>
+
+      <!-- Photo Grid -->
+      <div id="photoGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"></div>
+    </div>
+  </main>
+
+  <!-- Upload Modal -->
+  <div id="uploadModal" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-900">批量上傳相片</h3>
+        <button id="btnCloseUpload" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Drop Zone -->
+        <label id="dropZone" for="fileInput"
+          class="block border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl p-6 text-center cursor-pointer transition bg-slate-50/50">
+          <i data-lucide="images" class="w-8 h-8 text-slate-400 mx-auto mb-2"></i>
+          <p class="text-sm font-medium text-slate-700">點擊選取多張相片，或拖曳至此</p>
+          <p class="text-xs text-slate-500 mt-1">支援 JPG、PNG、WebP、HEIC（瀏覽器支援時）</p>
+          <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+
+        <!-- Target Album & Tags -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">儲存相簿</label>
+            <select id="uploadAlbumSelect" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">標籤分類（以逗號分隔）</label>
+            <input id="uploadTagsInput" type="text" placeholder="例如：旅遊, 宜蘭, 美食"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <!-- Compression Options -->
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-700">自動壓縮設定</span>
+            <span id="compressQualityLabel" class="text-xs text-blue-600 font-medium">品質 82% / 最長邊 1920px</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">最大解析度</label>
+              <select id="compressMaxDim" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                <option value="1920" selected>1920px（推薦，省空間）</option>
+                <option value="1280">1280px（輕量快速）</option>
+                <option value="2560">2560px（高畫質）</option>
+                <option value="0">原圖大小（不縮放）</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-1">壓縮品質</label>
+              <input id="compressQuality" type="range" min="50" max="95" value="82" class="w-full accent-blue-600 mt-1.5" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Queue Preview -->
+        <div id="uploadQueueWrap" class="hidden space-y-2">
+          <div class="flex items-center justify-between text-xs text-slate-600">
+            <span id="queueSummaryText">已選擇 0 張相片</span>
+            <button id="btnClearQueue" type="button" class="text-rose-600 hover:underline">清空佇列</button>
+          </div>
+          <div id="uploadQueueList" class="max-h-44 overflow-y-auto space-y-1.5 pr-1"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2 bg-slate-50">
+        <button id="btnCancelUpload" type="button" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50">取消</button>
+        <button id="btnStartUpload" type="button" disabled
+          class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:pointer-events-none text-white text-sm font-medium transition">
+          開始壓縮並上傳
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Security Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-semibold text-slate-900">雲端連線與隱私設定</h3>
+        <button id="btnCloseSettings" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5">
+        <form id="settingsForm" class="space-y-3">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">GitHub 儲存庫</h4>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Owner</label>
+              <input id="cfgOwner" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Repo</label>
+              <input id="cfgRepo" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-slate-700 mb-1">GitHub Token</label>
+              <input id="cfgToken" type="password" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Branch</label>
+              <input id="cfgBranch" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+            儲存連線設定
+          </button>
+        </form>
+
+        <div class="border-t border-slate-100 pt-4 space-y-3">
+          <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">簡易密碼鎖定</h4>
+          <p id="pinStatusText" class="text-xs text-slate-500">目前尚未設定鎖定密碼</p>
+          <div class="flex gap-2">
+            <input id="newPinInput" type="password" inputmode="numeric" placeholder="輸入新密碼（至少 4 碼）"
+              class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <button id="btnSavePin" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">
+              設定密碼
+            </button>
+          </div>
+          <button id="btnRemovePin" type="button" class="hidden text-xs text-rose-600 hover:underline">移除密碼鎖定</button>
+        </div>
+
+        <div class="border-t border-slate-100 pt-4">
+          <button id="btnDisconnect" type="button" class="w-full py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium transition">
+            清除本機 Token 與連線紀錄
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Album Modal -->
+  <div id="albumModal" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-sm p-5 shadow-xl space-y-4">
+      <h3 class="text-base font-semibold text-slate-900">新增相簿資料夾</h3>
+      <form id="newAlbumForm" class="space-y-3">
+        <input id="newAlbumName" type="text" required placeholder="輸入相簿名稱，例如：2026 日本旅遊"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <div class="flex justify-end gap-2">
+          <button id="btnCancelAlbum" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700">取消</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-medium">建立相簿</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox Modal -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-40 bg-slate-950/90 flex flex-col">
+    <div class="px-4 h-14 flex items-center justify-between text-white shrink-0">
+      <div class="min-w-0">
+        <p id="lbTitle" class="text-sm font-medium truncate"></p>
+        <p id="lbMeta" class="text-xs text-slate-400 truncate"></p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnLbDownload" type="button" class="p-2 rounded-xl hover:bg-white/10 transition" title="下載相片">
+          <i data-lucide="download" class="w-5 h-5"></i>
+        </button>
+        <button id="btnLbDelete" type="button" class="p-2 rounded-xl hover:bg-rose-500/20 text-rose-400 transition" title="刪除相片">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </button>
+        <button id="btnLbClose" type="button" class="p-2 rounded-xl hover:bg-white/10 transition" title="關閉">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 flex items-center justify-center p-4 overflow-hidden">
+      <img id="lbImage" src="" alt="" class="max-w-full max-h-full object-contain rounded-lg" />
+    </div>
+
+    <div class="bg-slate-900/95 border-t border-white/10 px-4 py-3 text-white">
+      <div class="max-w-3xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <select id="lbAlbumSelect" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white"></select>
+        <input id="lbTagsInput" type="text" placeholder="標籤（逗號分隔）"
+          class="flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-400" />
+        <button id="btnLbSaveMeta" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium shrink-0">
+          儲存分類與標籤
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-sm p-5 shadow-xl space-y-4">
+      <h3 id="confirmTitle" class="text-base font-semibold text-slate-900">確認操作</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btnConfirmCancel" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-sm text-slate-700">取消</button>
+        <button id="btnConfirmOk" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEYS = {
+      CONFIG: 'cloud_photo_gh_config_v1',
+      PIN_HASH: 'cloud_photo_pin_hash_v1'
+    };
+
+    const state = {
+      config: null,
+      albums: ['預設相簿'],
+      photos: [],
+      metadataSha: null,
+      activeAlbum: 'ALL',
+      activeTag: null,
+      searchQuery: '',
+      selectMode: false,
+      selectedIds: new Set(),
+      blobCache: new Map(),
+      uploadQueue: [],
+      lightboxPhotoId: null,
+      confirmCallback: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function safeStorageGet(key) {
+      try { return localStorage.getItem(key); } catch { return null; }
+    }
+    function safeStorageSet(key, val) {
+      try { localStorage.setItem(key, val); } catch {}
+    }
+    function safeStorageRemove(key) {
+      try { localStorage.removeItem(key); } catch {}
+    }
+
+    function showToast(msg, duration = 2800) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), duration);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      $('confirmTitle').textContent = title;
+      $('confirmMessage').textContent = message;
+      state.confirmCallback = onConfirm;
+      $('confirmModal').classList.remove('hidden');
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+    }
+
+    async function sha256(text) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function utf8ToBase64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      return btoa(bin);
+    }
+
+    function base64ToUtf8(b64) {
+      const bin = atob(b64.replace(/\s/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function sanitizePathPart(name) {
+      return name.replace(/[\\/:*?"<>|#%]/g, '_').trim() || 'default';
+    }
+
+    // --- GitHub API Helpers ---
+    async function ghFetch(endpoint, options = {}) {
+      const { owner, repo, token } = state.config;
+      const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}${endpoint}`;
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Accept': options.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
+        ...(options.headers || {})
+      };
+      const res = await fetch(url, { ...options, headers });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        let ghMsg = '';
+        try { ghMsg = JSON.parse(errText).message || ''; } catch {}
+        const err = new Error(ghMsg ? `(${res.status}) ${ghMsg}` : `GitHub API 錯誤 (${res.status})`);
+        err.status = res.status;
+        err.detail = errText;
+        throw err;
+      }
+      return options.raw ? res.blob() : res.json();
+    }
+
+    async function loadMetadataFromCloud() {
+      $('loadingState').classList.remove('hidden');
+      $('emptyState').classList.add('hidden');
+      $('photoGrid').innerHTML = '';
+
+      try {
+        const refParam = `?ref=${encodeURIComponent(state.config.branch)}&t=${Date.now()}`;
+        const data = await ghFetch(`/contents/metadata.json${refParam}`);
+        state.metadataSha = data.sha;
+        const parsed = JSON.parse(base64ToUtf8(data.content));
+        state.albums = Array.isArray(parsed.albums) && parsed.albums.length ? parsed.albums : ['預設相簿'];
+        state.photos = Array.isArray(parsed.photos) ? parsed.photos : [];
+      } catch (err) {
+        if (err.status === 404) {
+          state.metadataSha = null;
+          state.albums = ['預設相簿'];
+          state.photos = [];
+        } else {
+          let msg = '讀取雲端相簿失敗';
+          if (err.status === 401) msg = '讀取失敗 (401)：Token 無效或已被重新產生，請到設定更新 Token';
+          else if (err.status === 403) msg = '讀取失敗 (403)：Token 權限不足，請確認 Contents 已設為 Read and write';
+          else if (err.message) msg = `讀取失敗：${err.message}`;
+          showToast(msg, 4500);
+          console.error(err);
+        }
+      } finally {
+        $('loadingState').classList.add('hidden');
+        renderAll();
+      }
+    }
+
+    async function saveMetadataToCloud() {
+      const payload = {
+        albums: state.albums,
+        photos: state.photos
+      };
+      // Fetch latest SHA if exists to avoid 409 conflict
+      let latestSha = state.metadataSha;
+      try {
+        const current = await ghFetch(`/contents/metadata.json?ref=${encodeURIComponent(state.config.branch)}&t=${Date.now()}`);
+        latestSha = current.sha;
+      } catch (e) {
+        if (e.status === 404) latestSha = null;
+      }
+
+      const body = {
+        message: `Update photo metadata (${state.photos.length} photos)`,
+        content: utf8ToBase64(JSON.stringify(payload, null, 2)),
+        branch: state.config.branch
+      };
+      if (latestSha) body.sha = latestSha;
+
+      const res = await ghFetch('/contents/metadata.json', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      state.metadataSha = res.content.sha;
+    }
+
+    async function getPhotoBlobUrl(photo) {
+      if (state.blobCache.has(photo.path)) {
+        return state.blobCache.get(photo.path);
+      }
+      const blob = await ghFetch(`/contents/${photo.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(state.config.branch)}`, { raw: true });
+      const url = URL.createObjectURL(blob);
+      state.blobCache.set(photo.path, url);
+      return url;
+    }
+
+    // --- Image Compression ---
+    function loadImageFallback(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = (e) => { URL.revokeObjectURL(url); reject(new Error('瀏覽器無法讀取此圖片格式')); };
+        img.src = url;
+      });
+    }
+
+    async function compressImage(file, maxDim, qualityPercent) {
+      let source;
+      let width, height;
+      let isBitmap = false;
+      try {
+        source = await createImageBitmap(file);
+        width = source.width;
+        height = source.height;
+        isBitmap = true;
+      } catch {
+        source = await loadImageFallback(file);
+        width = source.naturalWidth || source.width;
+        height = source.naturalHeight || source.height;
+      }
+
+      if (maxDim > 0 && (width > maxDim || height > maxDim)) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(source, 0, 0, width, height);
+      if (isBitmap && source.close) source.close();
+
+      const mime = file.type === 'image/png' && qualityPercent >= 95 ? 'image/png' : 'image/jpeg';
+      const blob = await new Promise(res => canvas.toBlob(res, mime, qualityPercent / 100));
+      if (!blob) throw new Error('圖片壓縮失敗');
+      return { blob, width, height, ext: mime === 'image/png' ? 'png' : 'jpg' };
+    }
+
+    // --- Filtering & Rendering ---
+    function getFilteredPhotos() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.photos.filter(p => {
+        if (state.activeAlbum !== 'ALL' && p.album !== state.activeAlbum) return false;
+        if (state.activeTag && !(p.tags || []).includes(state.activeTag)) return false;
+        if (q) {
+          const hay = [p.name, p.album, ...(p.tags || [])].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    }
+
+    function renderAlbums() {
+      const container = $('albumTabs');
+      container.innerHTML = '';
+
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = `px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap transition ${
+        state.activeAlbum === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+      }`;
+      allBtn.textContent = `全部相片 (${state.photos.length})`;
+      allBtn.addEventListener('click', () => {
+        state.activeAlbum = 'ALL';
+        state.activeTag = null;
+        renderAll();
+      });
+      container.appendChild(allBtn);
+
+      state.albums.forEach(album => {
+        const count = state.photos.filter(p => p.album === album).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap transition ${
+          state.activeAlbum === album ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+        }`;
+        btn.textContent = `${album} (${count})`;
+        btn.addEventListener('click', () => {
+          state.activeAlbum = album;
+          state.activeTag = null;
+          renderAll();
+        });
+        container.appendChild(btn);
+      });
+
+      // Populate album selects
+      const optionsHtml = state.albums.map(a => `<option value="${a}">${a}</option>`).join('');
+      $('uploadAlbumSelect').innerHTML = optionsHtml;
+      $('lbAlbumSelect').innerHTML = optionsHtml;
+    }
+
+    function renderTags() {
+      const tagSet = new Set();
+      state.photos.forEach(p => {
+        if (state.activeAlbum === 'ALL' || p.album === state.activeAlbum) {
+          (p.tags || []).forEach(t => tagSet.add(t));
+        }
+      });
+
+      const wrap = $('tagFilterWrap');
+      const container = $('tagChips');
+      if (tagSet.size === 0) {
+        wrap.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      container.innerHTML = '';
+      Array.from(tagSet).sort().forEach(tag => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = state.activeTag === tag;
+        btn.className = `px-2.5 py-1 rounded-lg text-xs transition ${
+          active ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+        }`;
+        btn.textContent = `#${tag}`;
+        btn.addEventListener('click', () => {
+          state.activeTag = active ? null : tag;
+          renderAll();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function renderBatchBar() {
+      const bar = $('batchBar');
+      if (!state.selectMode) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      $('selectedCountText').textContent = `已選取 ${state.selectedIds.size} 張`;
+    }
+
+    function renderGrid() {
+      const grid = $('photoGrid');
+      const filtered = getFilteredPhotos();
+      $('photoStatsText').textContent = `${filtered.length} 張相片`;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        $('emptyState').classList.remove('hidden');
+        return;
+      }
+      $('emptyState').classList.add('hidden');
+
+      grid.innerHTML = '';
+      filtered.forEach(photo => {
+        const isSelected = state.selectedIds.has(photo.id);
+        const card = document.createElement('div');
+        card.className = `group relative aspect-square rounded-2xl overflow-hidden bg-slate-200 border transition cursor-pointer ${
+          isSelected ? 'border-blue-600 ring-2 ring-blue-500' : 'border-slate-200 hover:border-slate-300'
+        }`;
+
+        const img = document.createElement('img');
+        img.alt = photo.name;
+        img.className = 'w-full h-full object-cover opacity-0 transition-opacity duration-300';
+        card.appendChild(img);
+
+        // Placeholder shimmer
+        const loader = document.createElement('div');
+        loader.className = 'absolute inset-0 flex items-center justify-center text-slate-400 text-xs';
+        loader.textContent = '載入中';
+        card.appendChild(loader);
+
+        getPhotoBlobUrl(photo).then(url => {
+          img.src = url;
+          img.onload = () => {
+            img.classList.remove('opacity-0');
+            loader.remove();
+          };
+        }).catch(() => {
+          loader.textContent = '讀取失敗';
+        });
+
+        // Overlay info
+        const overlay = document.createElement('div');
+        overlay.className = 'absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/65 via-black/20 to-transparent text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none';
+        overlay.innerHTML = `<p class="text-[11px] font-medium truncate">${photo.name}</p>`;
+        card.appendChild(overlay);
+
+        // Select checkbox
+        if (state.selectMode) {
+          const check = document.createElement('div');
+          check.className = `absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center border ${
+            isSelected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white/80 border-slate-300 text-transparent'
+          }`;
+          check.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+          card.appendChild(check);
+        }
+
+        card.addEventListener('click', () => {
+          if (state.selectMode) {
+            if (state.selectedIds.has(photo.id)) state.selectedIds.delete(photo.id);
+            else state.selectedIds.add(photo.id);
+            renderGrid();
+            renderBatchBar();
+          } else {
+            openLightbox(photo.id);
+          }
+        });
+
+        grid.appendChild(card);
+      });
+    }
+
+    function renderAll() {
+      const configured = Boolean(state.config && state.config.token && state.config.owner && state.config.repo);
+      if (configured) {
+        $('setupCard').classList.add('hidden');
+        $('galleryWorkspace').classList.remove('hidden');
+        $('repoStatusBadge').textContent = `${state.config.owner}/${state.config.repo}`;
+      } else {
+        $('setupCard').classList.remove('hidden');
+        $('galleryWorkspace').classList.add('hidden');
+        $('repoStatusBadge').textContent = '尚未連線儲存庫';
+        return;
+      }
+      renderAlbums();
+      renderTags();
+      renderBatchBar();
+      renderGrid();
+      lucide.createIcons();
+    }
+
+    // --- Lightbox ---
+    function openLightbox(photoId) {
+      const photo = state.photos.find(p => p.id === photoId);
+      if (!photo) return;
+      state.lightboxPhotoId = photoId;
+      $('lbTitle').textContent = photo.name;
+      const savedPct = photo.originalSize ? Math.max(0, Math.round((1 - photo.size / photo.originalSize) * 100)) : 0;
+      $('lbMeta').textContent = `${photo.album} • ${formatBytes(photo.size)} (省下 ${savedPct}%) • ${new Date(photo.createdAt).toLocaleDateString('zh-TW')}`;
+      $('lbAlbumSelect').value = photo.album;
+      $('lbTagsInput').value = (photo.tags || []).join(', ');
+      $('lbImage').src = state.blobCache.get(photo.path) || '';
+      $('lightboxModal').classList.remove('hidden');
+    }
+
+    // --- Upload Queue ---
+    function renderUploadQueue() {
+      const wrap = $('uploadQueueWrap');
+      const list = $('uploadQueueList');
+      const btn = $('btnStartUpload');
+      if (state.uploadQueue.length === 0) {
+        wrap.classList.add('hidden');
+        btn.disabled = true;
+        return;
+      }
+      wrap.classList.remove('hidden');
+      btn.disabled = false;
+      $('queueSummaryText').textContent = `已選擇 ${state.uploadQueue.length} 張相片`;
+      list.innerHTML = '';
+      state.uploadQueue.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs';
+        row.innerHTML = `
+          <span class="truncate font-medium text-slate-700">${item.file.name}</span>
+          <span class="shrink-0 text-slate-500">${item.status || formatBytes(item.file.size)}</span>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    async function processUploadQueue() {
+      if (!state.config) {
+        showToast('請先設定 GitHub 儲存庫連線');
+        return;
+      }
+      const btn = $('btnStartUpload');
+      btn.disabled = true;
+      btn.textContent = '上傳處理中...';
+
+      const album = $('uploadAlbumSelect').value || '預設相簿';
+      const tags = $('uploadTagsInput').value.split(/[,，]/).map(t => t.trim()).filter(Boolean);
+      const maxDim = parseInt($('compressMaxDim').value, 10);
+      const quality = parseInt($('compressQuality').value, 10);
+
+      let successCount = 0;
+      for (let i = 0; i < state.uploadQueue.length; i++) {
+        const item = state.uploadQueue[i];
+        try {
+          item.status = '壓縮中...';
+          renderUploadQueue();
+          const { blob, width, height, ext } = await compressImage(item.file, maxDim, quality);
+          const b64 = await blobToBase64(blob);
+
+          item.status = '上傳中...';
+          renderUploadQueue();
+
+          const ts = Date.now() + i;
+          const baseName = item.file.name.replace(/\.[^.]+$/, '');
+          const cleanName = `${sanitizePathPart(baseName)}.${ext}`;
+          const filePath = `photos/${sanitizePathPart(album)}/${ts}_${cleanName}`;
+
+          const uploadRes = await ghFetch(`/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: `Upload ${cleanName} to ${album}`,
+              content: b64,
+              branch: state.config.branch
+            })
+          });
+
+          const newPhoto = {
+            id: `p_${ts}_${Math.random().toString(36).slice(2, 6)}`,
+            name: cleanName,
+            path: filePath,
+            album,
+            tags,
+            size: blob.size,
+            originalSize: item.file.size,
+            width,
+            height,
+            createdAt: new Date().toISOString(),
+            sha: uploadRes.content.sha
+          };
+          state.photos.push(newPhoto);
+          state.blobCache.set(filePath, URL.createObjectURL(blob));
+          item.status = `完成 (${formatBytes(blob.size)})`;
+          successCount++;
+        } catch (err) {
+          console.error(err);
+          let reason = err.message || '上傳失敗';
+          if (err.status === 401) reason = '401 Token 無效或過期';
+          else if (err.status === 403) reason = '403 權限不足（請確認 Contents 為 Read and write）';
+          else if (err.status === 404) reason = '404 找不到儲存庫或分支';
+          item.status = `失敗：${reason}`;
+          item.failed = true;
+        }
+        renderUploadQueue();
+      }
+
+      if (successCount > 0) {
+        try {
+          await saveMetadataToCloud();
+          showToast(`成功上傳 ${successCount} 張相片至雲端`);
+        } catch (err) {
+          showToast(`相片已上傳，但索引更新失敗：${err.message}`);
+        }
+      } else {
+        showToast('上傳失敗，請查看佇列中的錯誤原因', 4000);
+      }
+
+      btn.textContent = '開始壓縮並上傳';
+      const failedItems = state.uploadQueue.filter(it => it.failed);
+      state.uploadQueue = failedItems;
+      renderUploadQueue();
+      if (failedItems.length === 0) {
+        $('uploadModal').classList.add('hidden');
+      }
+      renderAll();
+    }
+
+    // --- Batch ZIP Download ---
+    async function downloadBatchZip() {
+      const ids = Array.from(state.selectedIds);
+      if (ids.length === 0) return showToast('請先選取要下載的相片');
+
+      showToast(`正在打包 ${ids.length} 張相片...`, 5000);
+      const zip = new JSZip();
+      for (const id of ids) {
+        const photo = state.photos.find(p => p.id === id);
+        if (!photo) continue;
+        try {
+          const url = await getPhotoBlobUrl(photo);
+          const blob = await fetch(url).then(r => r.blob());
+          zip.file(`${sanitizePathPart(photo.album)}/${photo.name}`, blob);
+        } catch (e) {
+          console.error('ZIP fetch failed:', photo.name, e);
+        }
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(content);
+      const d = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      a.download = `cloud_photos_${d}.zip`;
+      a.click();
+      showToast('ZIP 打包下載完成');
+    }
+
+    // --- Delete Photos ---
+    async function deletePhotosByIds(ids) {
+      let deleted = 0;
+      for (const id of ids) {
+        const idx = state.photos.findIndex(p => p.id === id);
+        if (idx === -1) continue;
+        const photo = state.photos[idx];
+        try {
+          await ghFetch(`/contents/${photo.path.split('/').map(encodeURIComponent).join('/')}`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message: `Delete ${photo.name}`,
+              sha: photo.sha,
+              branch: state.config.branch
+            })
+          });
+          state.photos.splice(idx, 1);
+          state.selectedIds.delete(id);
+          deleted++;
+        } catch (err) {
+          console.error('Delete failed:', photo.name, err);
+        }
+      }
+      if (deleted > 0) {
+        await saveMetadataToCloud();
+        showToast(`已刪除 ${deleted} 張相片`);
+      }
+      renderAll();
+    }
+
+    // --- Pin Lock ---
+    async function checkPinOnBoot() {
+      const pinHash = safeStorageGet(STORAGE_KEYS.PIN_HASH);
+      if (pinHash) {
+        $('lockScreen').classList.remove('hidden');
+        $('btnLockNow').classList.remove('hidden');
+        $('pinStatusText').textContent = '已啟用密碼鎖定';
+        $('btnRemovePin').classList.remove('hidden');
+      } else {
+        $('btnLockNow').classList.add('hidden');
+        $('pinStatusText').textContent = '目前尚未設定鎖定密碼';
+        $('btnRemovePin').classList.add('hidden');
+      }
+    }
+
+    // --- Event Listeners ---
+    function initEvents() {
+      $('unlockForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const val = $('unlockInput').value;
+        const hash = await sha256(val);
+        if (hash === safeStorageGet(STORAGE_KEYS.PIN_HASH)) {
+          $('lockScreen').classList.add('hidden');
+          $('unlockInput').value = '';
+          $('unlockError').classList.add('hidden');
+        } else {
+          $('unlockError').textContent = '密碼錯誤，請重試';
+          $('unlockError').classList.remove('hidden');
+        }
+      });
+
+      $('btnLockNow').addEventListener('click', () => {
+        $('lockScreen').classList.remove('hidden');
+        $('unlockInput').focus();
+      });
+
+      $('quickSetupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        state.config = {
+          owner: $('setupOwner').value.trim(),
+          repo: $('setupRepo').value.trim(),
+          token: $('setupToken').value.trim(),
+          branch: $('setupBranch').value.trim() || 'main'
+        };
+        safeStorageSet(STORAGE_KEYS.CONFIG, JSON.stringify(state.config));
+        renderAll();
+        await loadMetadataFromCloud();
+      });
+
+      $('btnRefreshCloud').addEventListener('click', () => loadMetadataFromCloud());
+
+      $('searchInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderGrid();
+      });
+
+      $('btnToggleSelect').addEventListener('click', () => {
+        state.selectMode = !state.selectMode;
+        if (!state.selectMode) state.selectedIds.clear();
+        renderBatchBar();
+        renderGrid();
+      });
+
+      $('btnSelectAll').addEventListener('click', () => {
+        getFilteredPhotos().forEach(p => state.selectedIds.add(p.id));
+        renderBatchBar();
+        renderGrid();
+      });
+
+      $('btnClearSelection').addEventListener('click', () => {
+        state.selectedIds.clear();
+        renderBatchBar();
+        renderGrid();
+      });
+
+      $('btnBatchZip').addEventListener('click', downloadBatchZip);
+
+      $('btnBatchDelete').addEventListener('click', () => {
+        const count = state.selectedIds.size;
+        if (!count) return;
+        openConfirm('確認刪除相片', `確定要從雲端儲存庫永久刪除這 ${count} 張相片嗎？`, () => {
+          deletePhotosByIds(Array.from(state.selectedIds));
+        });
+      });
+
+      // Upload Modal
+      const openUpload = () => {
+        if (!state.config) return showToast('請先完成 GitHub 儲存庫連線');
+        $('uploadModal').classList.remove('hidden');
+      };
+      $('btnUploadOpen').addEventListener('click', openUpload);
+      $('btnEmptyUpload').addEventListener('click', openUpload);
+      $('btnCloseUpload').addEventListener('click', () => $('uploadModal').classList.add('hidden'));
+      $('btnCancelUpload').addEventListener('click', () => $('uploadModal').classList.add('hidden'));
+
+      $('fileInput').addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach(file => state.uploadQueue.push({ file, status: '' }));
+        e.target.value = '';
+        renderUploadQueue();
+      });
+
+      const dz = $('dropZone');
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('border-blue-500', 'bg-blue-50/40'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('border-blue-500', 'bg-blue-50/40'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('border-blue-500', 'bg-blue-50/40');
+        const files = Array.from(e.dataTransfer.files || []).filter(f => f.type.startsWith('image/'));
+        files.forEach(file => state.uploadQueue.push({ file, status: '' }));
+        renderUploadQueue();
+      });
+
+      $('btnClearQueue').addEventListener('click', () => {
+        state.uploadQueue = [];
+        renderUploadQueue();
+      });
+
+      const updateCompressLabel = () => {
+        const dim = $('compressMaxDim').value;
+        const q = $('compressQuality').value;
+        $('compressQualityLabel').textContent = dim === '0' ? `品質 ${q}% / 原圖尺寸` : `品質 ${q}% / 最長邊 ${dim}px`;
+      };
+      $('compressMaxDim').addEventListener('change', updateCompressLabel);
+      $('compressQuality').addEventListener('input', updateCompressLabel);
+      $('btnStartUpload').addEventListener('click', processUploadQueue);
+
+      // New Album Modal
+      $('btnNewAlbum').addEventListener('click', () => {
+        $('newAlbumName').value = '';
+        $('albumModal').classList.remove('hidden');
+      });
+      $('btnCancelAlbum').addEventListener('click', () => $('albumModal').classList.add('hidden'));
+      $('newAlbumForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = $('newAlbumName').value.trim();
+        if (!name) return;
+        if (!state.albums.includes(name)) {
+          state.albums.push(name);
+          await saveMetadataToCloud().catch(() => {});
+        }
+        state.activeAlbum = name;
+        $('albumModal').classList.add('hidden');
+        renderAll();
+        showToast(`已建立相簿「${name}」`);
+      });
+
+      // Lightbox
+      $('btnLbClose').addEventListener('click', () => $('lightboxModal').classList.add('hidden'));
+      $('btnLbDownload').addEventListener('click', async () => {
+        const photo = state.photos.find(p => p.id === state.lightboxPhotoId);
+        if (!photo) return;
+        const url = await getPhotoBlobUrl(photo);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = photo.name;
+        a.click();
+      });
+      $('btnLbDelete').addEventListener('click', () => {
+        const id = state.lightboxPhotoId;
+        if (!id) return;
+        openConfirm('確認刪除相片', '確定要從雲端永久刪除這張相片嗎？', async () => {
+          $('lightboxModal').classList.add('hidden');
+          await deletePhotosByIds([id]);
+        });
+      });
+      $('btnLbSaveMeta').addEventListener('click', async () => {
+        const photo = state.photos.find(p => p.id === state.lightboxPhotoId);
+        if (!photo) return;
+        photo.album = $('lbAlbumSelect').value;
+        photo.tags = $('lbTagsInput').value.split(/[,，]/).map(t => t.trim()).filter(Boolean);
+        await saveMetadataToCloud();
+        renderAll();
+        openLightbox(photo.id);
+        showToast('已更新相簿與標籤');
+      });
+
+      // Settings Modal
+      $('btnSettingsOpen').addEventListener('click', () => {
+        if (state.config) {
+          $('cfgOwner').value = state.config.owner || '';
+          $('cfgRepo').value = state.config.repo || '';
+          $('cfgToken').value = state.config.token || '';
+          $('cfgBranch').value = state.config.branch || 'main';
+        }
+        $('settingsModal').classList.remove('hidden');
+      });
+      $('btnCloseSettings').addEventListener('click', () => $('settingsModal').classList.add('hidden'));
+      $('settingsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        state.config = {
+          owner: $('cfgOwner').value.trim(),
+          repo: $('cfgRepo').value.trim(),
+          token: $('cfgToken').value.trim(),
+          branch: $('cfgBranch').value.trim() || 'main'
+        };
+        safeStorageSet(STORAGE_KEYS.CONFIG, JSON.stringify(state.config));
+        $('settingsModal').classList.add('hidden');
+        renderAll();
+        await loadMetadataFromCloud();
+        showToast('連線設定已更新');
+      });
+
+      $('btnSavePin').addEventListener('click', async () => {
+        const pin = $('newPinInput').value.trim();
+        if (pin.length < 4) return showToast('密碼至少需 4 碼');
+        const hash = await sha256(pin);
+        safeStorageSet(STORAGE_KEYS.PIN_HASH, hash);
+        $('newPinInput').value = '';
+        await checkPinOnBoot();
+        showToast('已啟用密碼鎖定');
+      });
+
+      $('btnRemovePin').addEventListener('click', async () => {
+        safeStorageRemove(STORAGE_KEYS.PIN_HASH);
+        await checkPinOnBoot();
+        showToast('已移除密碼鎖定');
+      });
+
+      $('btnDisconnect').addEventListener('click', () => {
+        openConfirm('清除本機連線紀錄', '將清除瀏覽器儲存的 GitHub Token，雲端相片不會受影響。', () => {
+          safeStorageRemove(STORAGE_KEYS.CONFIG);
+          state.config = null;
+          state.photos = [];
+          $('settingsModal').classList.add('hidden');
+          renderAll();
+          showToast('已清除本機連線紀錄');
+        });
+      });
+
+      // Confirm Modal
+      $('btnConfirmCancel').addEventListener('click', () => {
+        state.confirmCallback = null;
+        $('confirmModal').classList.add('hidden');
+      });
+      $('btnConfirmOk').addEventListener('click', () => {
+        const cb = state.confirmCallback;
+        state.confirmCallback = null;
+        $('confirmModal').classList.add('hidden');
+        if (cb) cb();
+      });
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', async () => {
+      initEvents();
+      await checkPinOnBoot();
+      const saved = safeStorageGet(STORAGE_KEYS.CONFIG);
+      if (saved) {
+        try {
+          state.config = JSON.parse(saved);
+        } catch {}
+      }
+      renderAll();
+      if (state.config && state.config.token) {
+        await loadMetadataFromCloud();
+      }
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
