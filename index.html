@@ -92,37 +92,39 @@
       </div>
 
       <form id="quickSetupForm" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">GitHub 帳號 (Owner)</label>
-            <input id="setupOwner" type="text" required placeholder="例如：your-username"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">儲存庫名稱 (Repo)</label>
-            <input id="setupRepo" type="text" required placeholder="例如：my-cloud-photos"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">貼上 GitHub Token（輸入一次即自動記住）</label>
+          <input id="setupToken" type="password" required placeholder="貼上 github_pat_... 或 ghp_..."
+            class="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-medium text-slate-700 mb-1">GitHub Personal Access Token (需勾選 repo 權限)</label>
-            <input id="setupToken" type="password" required placeholder="ghp_xxxxxxxxxxxx 或 github_pat_..."
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+
+        <details class="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+          <summary class="text-xs text-slate-600 cursor-pointer select-none font-medium">
+            儲存庫：soachie810806-pixel / my-cloud-photos（點此可修改）
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">帳號 (Owner)</label>
+              <input id="setupOwner" type="text" value="soachie810806-pixel" required
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">儲存庫 (Repo)</label>
+              <input id="setupRepo" type="text" value="my-cloud-photos" required
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-600 mb-1">分支 (Branch)</label>
+              <input id="setupBranch" type="text" value="main" required
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
           </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">分支 (Branch)</label>
-            <input id="setupBranch" type="text" value="main" required
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <p class="text-xs text-slate-500">建議使用私人儲存庫 (Private Repo) 確保相片隱私</p>
-          <button type="submit" id="btnQuickConnect"
-            class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
-            連線並同步相簿
-          </button>
-        </div>
+        </details>
+
+        <button type="submit" id="btnQuickConnect"
+          class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+          連線並記住設定
+        </button>
       </form>
     </section>
 
@@ -333,7 +335,10 @@
           <button id="btnRemovePin" type="button" class="hidden text-xs text-rose-600 hover:underline">移除密碼鎖定</button>
         </div>
 
-        <div class="border-t border-slate-100 pt-4">
+        <div class="border-t border-slate-100 pt-4 space-y-2">
+          <button id="btnCopyMagicLink" type="button" class="w-full py-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-medium transition">
+            複製免輸入快速登入網址（換裝置/加主畫面用）
+          </button>
           <button id="btnDisconnect" type="button" class="w-full py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-medium transition">
             清除本機 Token 與連線紀錄
           </button>
@@ -1232,6 +1237,24 @@
         showToast('已移除密碼鎖定');
       });
 
+      $('btnCopyMagicLink').addEventListener('click', async () => {
+        if (!state.config || !state.config.token) return showToast('請先完成連線設定');
+        const payload = utf8ToBase64(JSON.stringify(state.config));
+        const magicUrl = `${location.origin}${location.pathname}#cfg=${encodeURIComponent(payload)}`;
+        try {
+          await navigator.clipboard.writeText(magicUrl);
+          showToast('已複製快速登入網址！開啟後會自動記住設定');
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = magicUrl;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          showToast('已複製快速登入網址！');
+        }
+      });
+
       $('btnDisconnect').addEventListener('click', () => {
         openConfirm('清除本機連線紀錄', '將清除瀏覽器儲存的 GitHub Token，雲端相片不會受影響。', () => {
           safeStorageRemove(STORAGE_KEYS.CONFIG);
@@ -1260,11 +1283,24 @@
     window.addEventListener('DOMContentLoaded', async () => {
       initEvents();
       await checkPinOnBoot();
-      const saved = safeStorageGet(STORAGE_KEYS.CONFIG);
-      if (saved) {
+      if (location.hash && location.hash.startsWith('#cfg=')) {
         try {
-          state.config = JSON.parse(saved);
+          const raw = decodeURIComponent(location.hash.slice(5));
+          const parsed = JSON.parse(base64ToUtf8(raw));
+          if (parsed && parsed.token && parsed.owner && parsed.repo) {
+            state.config = parsed;
+            safeStorageSet(STORAGE_KEYS.CONFIG, JSON.stringify(parsed));
+            history.replaceState(null, '', location.pathname + location.search);
+          }
         } catch {}
+      }
+      if (!state.config) {
+        const saved = safeStorageGet(STORAGE_KEYS.CONFIG);
+        if (saved) {
+          try {
+            state.config = JSON.parse(saved);
+          } catch {}
+        }
       }
       renderAll();
       if (state.config && state.config.token) {
