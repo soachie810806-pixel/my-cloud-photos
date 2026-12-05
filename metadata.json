@@ -1055,6 +1055,51 @@
       "height": 2364,
       "createdAt": "2026-12-05T00:13:07.051Z",
       "sha": "c590d2efdcc1b9bbe63c965387b329d2349b9406"
+    },
+    {
+      "id": "p_1796429594831_9ovx",
+      "name": "59712340.c278e3351409e79cec2c770f97093ab8.20081900.jpg",
+      "path": "photos/預設相簿/1796429594831_59712340.c278e3351409e79cec2c770f97093ab8.20081900.jpg",
+      "album": "預設相簿",
+      "tags": [
+        "金岳教會：處女秀"
+      ],
+      "size": 562713,
+      "originalSize": 430841,
+      "width": 1478,
+      "height": 1108,
+      "createdAt": "2026-12-05T00:13:17.514Z",
+      "sha": "ade0abb6ae886c3f9f954ebbc568a96bbf6db199"
+    },
+    {
+      "id": "p_1796429597581_06cc",
+      "name": "59712340.3f88d5fecafb7f1950fe47cbbbd5ef43.20081900.jpg",
+      "path": "photos/預設相簿/1796429597581_59712340.3f88d5fecafb7f1950fe47cbbbd5ef43.20081900.jpg",
+      "album": "預設相簿",
+      "tags": [
+        "金岳教會：處女秀"
+      ],
+      "size": 451292,
+      "originalSize": 346162,
+      "width": 1478,
+      "height": 1108,
+      "createdAt": "2026-12-05T00:13:19.908Z",
+      "sha": "89c21920f82b2af64e53f2ddb2dd820edaf88f94"
+    },
+    {
+      "id": "p_1796429600059_1cmx",
+      "name": "IMG_4812.jpg",
+      "path": "photos/預設相簿/1796429600059_IMG_4812.jpg",
+      "album": "預設相簿",
+      "tags": [
+        "金岳教會：處女秀"
+      ],
+      "size": 2247177,
+      "originalSize": 2240700,
+      "width": 1774,
+      "height": 2364,
+      "createdAt": "2026-12-05T00:13:24.275Z",
+      "sha": "c590d2efdcc1b9bbe63c965387b329d2349b9406"
     }
   ]
 }
